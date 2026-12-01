@@ -6,6 +6,7 @@ import importlib
 import os
 import sys
 import time
+import urllib.request
 from typing import TextIO
 
 AOC_FIRST_YEAR = 2015
@@ -49,6 +50,21 @@ class PuzzleModule:
         self.year = year
         self.day = day
 
+    def get_input(self, session: str):
+        if os.path.isfile(self._input):
+            return False
+        request = urllib.request.Request(
+            f'https://adventofcode.com/{self.year}/day/{self.day}/input',
+            headers={
+                'User-Agent': 'goncalomb/advent-of-code (+https://github.com/goncalomb/advent-of-code)',
+                'Cookie': f'session={session}',
+            },
+        )
+        with urllib.request.urlopen(request) as res:
+            with open(self._input, 'wb') as fp:
+                fp.write(res.read())
+        return True
+
     def run(self, input: TextIO | None = None):
         has_load = hasattr(self._module, 'load')
         p1, p2 = hasattr(self._module, 'part1'), hasattr(self._module, 'part2')
@@ -90,6 +106,14 @@ class PuzzleSet:
     def get(self):
         return PuzzleModule.get_all(self.year, self.day)
 
+    def get_input(self):
+        session = os.environ.get('AOC_SESSION')
+        if not session:
+            raise RuntimeError("'AOC_SESSION' is not set")
+        for pm in self.get():
+            ok = pm.get_input(session)
+            print('%d %2d' % (pm.year, pm.day), 'downloaded' if ok else 'skipped')
+
     def run_print(self, input: TextIO | None = None):
         for pm in self.get():
             pm.run_print(input)
@@ -126,6 +150,10 @@ def command_run(args):
     input = args.input() if args.input else None
     fn = ps.run_print_csv if args.csv else ps.run_print
     fn(input)
+
+
+def command_get(args):
+    PuzzleSet(args.year, args.day).get_input()
 
 
 if __name__ == '__main__':
@@ -181,6 +209,12 @@ if __name__ == '__main__':
     parser_run.add_argument('--csv', action='store_true', help='output CSV')
     parser_add_date_arguments(parser_run, input=True)
     parser_run.set_defaults(fn=command_run)
+
+    parser_get = subparsers.add_parser(
+        'get', help='download puzzle inputs',
+        description='Download puzzle inputs by year/day.')
+    parser_add_date_arguments(parser_get)
+    parser_get.set_defaults(fn=command_get)
 
     args = parser.parse_args()
     sys.exit(args.fn(args))
